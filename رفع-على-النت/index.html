@@ -837,7 +837,7 @@ function TB(){
 // ---------- plots ----------
 function Plots(){
   const B=balances();
-  let html=`<div class="card noprint"><div class="row" style="justify-content:space-between"><div class="muted">اضغط على أي قطعة لعرض التفاصيل والوحدات والعملاء.</div><button class="b" onclick="newPlot()">+ قطعة جديدة</button></div></div><div class="plots">`;
+  let html=`<div class="card noprint"><div class="row" style="justify-content:space-between"><div class="muted">اضغط على أي قطعة لعرض التفاصيل والوحدات والعملاء.</div><span class="row">${can('edit')?'<button class="b" onclick="sellDlg()">🏠 بيع وحدة جديدة</button>':''}<button class="b sec" onclick="newPlot()">+ قطعة جديدة</button></span></div></div><div class="plots">`;
   S.plots.forEach(p=>{const m=plotMetrics(p,B);const pc=m.sales?Math.round(m.coll/m.sales*100):0;
     html+=`<div class="plot" onclick="go('plot',{code:'${p.code}'})"><h3>${esc(p.name)} <span class="muted" style="font-size:12px">(${p.code})</span></h3>
     <div style="margin-bottom:6px">${stPill(p.status)} <span class="pill gray">إنجاز ${p.progress||0}%</span></div>
@@ -880,7 +880,7 @@ function PlotView(){
    ${U.length?`<div style="overflow:auto"><table class="ugrid">${floors.map(f=>`<tr><th>${esc(f)}</th>${U.map((u,i)=>[u,i]).filter(([u])=>(u.floor||'-')===f).map(([u,i])=>{const a=u.cust&&acc(u.cust);const t=a?custSum(a,B):null;
      return `<td><div class="ucell s-${u.status}" onclick="unitDlg('${p.code}',${i})" title="${esc(a?a.name:'')}"><b>${esc(u.no||'?')}</b>${u.status==='مباعة'?esc(a?a.name.split(/[-–]|قطع/)[0].trim().slice(0,22):(u.buyer||'مباعة')):u.status==='محجوزة'?'محجوزة'+(u.buyer?': '+esc(u.buyer):''):'متاحة'+(u.ask?'<br>'+fmt(u.ask):'')}${t&&t.bal>0?`<br><span class="neg">باقي ${fmt(t.bal)}</span>`:''}</div></td>`}).join('')}</tr>`).join('')}</table></div>
      <div class="hint" style="margin-top:6px">أخضر = مباعة، أصفر = محجوزة، أبيض = متاحة. اضغط على أي وحدة لتعديلها.</div>`:'<div class="muted">لسه مفيش وحدات مسجّلة. استورد شيت المتاح للبيع من صفحة "المتاح للبيع" أو ضيف وحدة.</div>'}
-   <div class="row noprint" style="margin-top:10px"><button class="b sec" onclick="addU('${p.code}')">+ وحدة</button></div></div>`;
+   <div class="row noprint" style="margin-top:10px"><button class="b sec" onclick="addU('${p.code}')">+ وحدة</button>${can('edit')?`<button class="b" onclick="sellDlg('${p.code}')">🏠 بيع وحدة جديدة</button>`:''}</div></div>`;
   // customers
   html+=`<div class="card"><h2>حسابات العملاء المربوطة بالقطعة</h2><div class="tw"><table><tr><th>رقم</th><th>العميل</th><th class="n">قيمة التعاقد</th><th class="n">المحصّل</th><th class="n">المتبقي</th><th>نسبة السداد</th><th class="n">متأخر</th></tr>`;
   m.custs.forEach(a=>{const t=custSum(a,B);const pc=t.contract?Math.round(t.paid/t.contract*100):0;const od=a.inst?instStatus(a,B).list.filter(x=>x.st==='متأخر').reduce((q,x)=>q+x.unpaid,0):0;
@@ -973,7 +973,7 @@ function instPanel(a){
   let h=`<div class="card"><h2>بيانات التعاقد وجدول الأقساط</h2>
    <div class="row noprint" style="margin-bottom:10px"><label>قيمة التعاقد<input id="ccon" class="num" type="number" value="${a.contract||''}"></label>
    <button class="b sec" onclick="setContract('${a.code}')">حفظ قيمة التعاقد</button>
-   <span class="muted">المحصّل ${fmt(c.paid)} · المتبقي ${fmt(c.bal)}</span>${can('edit')?`<button class="b" onclick="collectInst('${a.code}')">💵 تحصيل قسط (سند قبض)</button>`:''}</div>
+   <span class="muted">المحصّل ${fmt(c.paid)} · المتبقي ${fmt(c.bal)}</span>${can('edit')?`<button class="b" onclick="collectInst('${a.code}')">💵 تحصيل قسط (سند قبض)</button>`:''}<button class="b sec" onclick="printSaleForm('${a.code}')">🖨 بيان نموذج سداد</button></div>
    <table><tr><th>القسط</th><th>تاريخ الاستحقاق</th><th class="n">القيمة</th><th class="n">المسدد</th><th class="n">غير مسدد</th><th>الحالة</th><th class="noprint"></th></tr>`;
   s.list.forEach(x=>{h+=`<tr><td>${esc(x.label)}</td><td>${x.due}</td><td class="n">${fmt(x.amount)}</td><td class="n">${fmt(x.paid,1)}</td><td class="n">${fmt(x.unpaid,1)}</td><td>${instPill(x.st)}${x.days?` <span class="muted">${x.days} يوم</span>`:''}</td><td class="noprint"><button class="lnk" onclick="delInst('${a.code}',${x.i})">حذف</button></td></tr>`});
   const sum=s.list.reduce((q,x)=>q+(+x.amount||0),0);
@@ -1000,13 +1000,84 @@ function Avail(){
   if(!S_.length) h+=`<div class="card"><div class="alert warn">لسه مفيش سجل وحدات. ${can('admin')?'استورد شيت "المتاح للبيع":':'اطلب من مدير النظام يستورد شيت المتاح للبيع.'}</div></div>`;
   h+=`<div class="card noprint"><div class="row">${S_.length?`<label>القطعة<select id="vp"><option value="">الكل</option>${S_.map(x=>`<option value="${x.p.code}" ${x.p.code===f.plot?'selected':''}>${esc(x.p.name)}</option>`).join('')}</select></label>
     <label>الحالة<select id="vs">${[['متاحة','المتاح فقط'],['محجوزة','المحجوز'],['open','المتاح + المحجوز'],['مباعة','المباع'],['all','الكل']].map(([k,t])=>`<option value="${k}" ${k===f.st?'selected':''}>${t}</option>`).join('')}</select></label>
-    <button class="b" onclick="go('avail',{plot:$('vp').value,st:$('vs').value})">عرض</button><button class="b sec" onclick="window.print()">طباعة</button><button class="b sec" onclick="exportUnits()">تصدير إكسيل</button>`:''}
+    <button class="b" onclick="go('avail',{plot:$('vp').value,st:$('vs').value})">عرض</button>${can('edit')?`<button class="b" onclick="sellDlg($('vp').value||'')">🏠 بيع وحدة جديدة</button>`:''}<button class="b sec" onclick="window.print()">طباعة</button><button class="b sec" onclick="exportUnits()">تصدير إكسيل</button>`:''}
     ${can('admin')?`<label class="b sec" style="display:inline-block;cursor:pointer">استيراد شيت المتاح للبيع<input type="file" accept=".xlsx,.xls" style="display:none" onchange="importUnits(this.files[0])"></label>`:''}</div></div>`;
   if(S_.length){h+=`<div class="card">${ph('الوحدات المتاحة للبيع')}<h2>ملخص القطع</h2><table><tr><th>القطعة</th><th>متاحة</th><th>محجوزة</th><th>مباعة</th><th>الإجمالي</th><th class="n">قيمة المتاح (مطلوب)</th></tr>${S_.map(x=>`<tr class="click" onclick="go('plot',{code:'${x.p.code}'})"><td>${esc(x.p.name)}</td><td><b>${x.av}</b></td><td>${x.res}</td><td>${x.sold}</td><td>${x.tot}</td><td class="n">${fmt(x.ask,1)}</td></tr>`).join('')}</table></div>
    <div class="card"><h2>الوحدات (${rows.length})</h2><div class="tw"><table><tr><th>القطعة</th><th>الدور</th><th>الوحدة</th><th>النوع</th><th>المساحة</th><th class="n">السعر المطلوب</th><th>الحالة</th><th>العميل / ملاحظات</th></tr>
    ${rows.map(({p,u,i})=>`<tr class="click" onclick="unitDlg('${p.code}',${i})"><td>${esc(p.name)}</td><td>${esc(u.floor||'')}</td><td>${esc(u.no||'')}</td><td>${esc(u.type||'')}</td><td>${u.area||''}</td><td class="n">${fmt(u.ask,1)}</td><td><span class="pill ${u.status==='مباعة'?'ok':u.status==='محجوزة'?'warn':'gray'}">${u.status}</span></td><td>${esc(u.cust?accName(u.cust):(u.buyer||''))}</td></tr>`).join('')}</table></div></div>`}
   $('main').innerHTML=h;
 }
+
+// ---------- sell a new unit (one screen) ----------
+function plotShort(p){return String(p.name||'').replace(/\s*-\s*تم البيع.*$/,'').trim()}
+function nextCustCode(){let m=299;S.accounts.forEach(a=>{const c=+a.code;if(a.group==='cust'&&c>=300&&c<=999&&c>m)m=c});let c=m+1;while(acc(String(c)))c++;return String(c)}
+function nextDefrevCode(){let c=5501;while(acc(String(c)))c++;return String(c)}
+function sellDlg(code,i){if(!can('edit'))return deny();const pl=S.plots;if(!pl.length)return toast('مفيش قطع');
+  const p=code?pl.find(x=>x.code===code):null;const u=p&&i!=null?(p.units||[])[i]:null;
+  const uno=u?((String(u.no||'').match(/\d+/)||[''])[0]):'';const ut=u&&u.type==='روف'?'روف':u&&u.type==='محل'?'محل':'شقه';
+  $('modal').innerHTML=`<div class="modal" onclick="if(event.target===this)closeM()"><div class="box" style="max-width:720px"><h2>🏠 بيع وحدة جديدة</h2>
+   <div class="hint" style="margin:-6px 0 10px">الشاشة دي بتفتح حساب العميل، وحساب إيراد مقدم للقطعة لو مش موجود، وبتعمل قيد إثبات ثمن الوحدة (من حـ العميل إلى حـ الإيراد المقدم)، وبتسجل التعاقد والأقساط، وبتعلّم الوحدة "مباعة". الدفعة المقدمة بعد كده تتحصل بسند قبض من صفحة العميل (زرار 💵 تحصيل قسط).</div>
+   <div class="row"><label>القطعة<select id="sp_p" onchange="sellRefresh()">${pl.map(x=>`<option value="${x.code}" ${p&&x.code===p.code?'selected':''}>${esc(x.name)} (${x.code})</option>`).join('')}</select></label>
+   <label>النوع<select id="sp_t" onchange="sellRefresh()">${['شقه','روف','محل','بدروم'].map(x=>`<option ${x===ut?'selected':''}>${x}</option>`).join('')}</select></label>
+   <label>رقم الوحدة<input id="sp_n" value="${esc(uno)}" style="width:80px" oninput="sellRefresh()"></label>
+   <label>تاريخ التعاقد<input id="sp_d" type="date" value="${today()}"></label></div>
+   <div class="row" style="margin-top:10px"><label style="flex:1">اسم العميل<input id="sp_c" oninput="sellRefresh()" placeholder="الاسم بالكامل"></label>
+   <label>كود حساب العميل<input id="sp_cc" value="${nextCustCode()}" style="width:90px"></label>
+   <label>إجمالي ثمن الوحدة<input id="sp_v" class="num" type="number" oninput="sellRefresh()" value="${u&&u.ask?u.ask:''}"></label></div>
+   <div class="row" style="margin-top:10px"><label>الدفعة المقدمة (قسط مستحق يوم التعاقد)<input id="sp_dp" class="num" type="number" oninput="sellRefresh()"></label>
+   <label>عدد الأقساط الباقية<input id="sp_in" type="number" style="width:80px" oninput="sellRefresh()"></label>
+   <label>أول قسط<input id="sp_id" type="date"></label><label>كل (شهر)<input id="sp_im" type="number" value="1" style="width:70px"></label>
+   <label>قيمة القسط<input id="sp_ia" class="num" type="number" placeholder="تلقائي"></label></div>
+   <div id="sp_info" class="alert" style="margin-top:10px"></div>
+   <div class="row" style="margin-top:12px"><label style="flex-direction:row;align-items:center;gap:6px"><input id="sp_pr" type="checkbox" checked> اطبع "بيان نموذج سداد وحده سكنية" بعد الحفظ</label><button class="b" onclick="saveSale()">حفظ البيع</button><button class="b sec" onclick="closeM()">إلغاء</button></div></div></div>`;sellRefresh()}
+function sellPlan(){const p=S.plots.find(x=>x.code===$('sp_p').value);const t=$('sp_t').value,n=$('sp_n').value.trim(),c=$('sp_c').value.trim(),v=r2($('sp_v').value),dp=r2($('sp_dp').value)||0,k=+$('sp_in').value||0;
+  const dr=S.accounts.find(a=>a.group==='defrev'&&a.plot===p.code);const uName=t+' رقم '+n;
+  const key=unitKey(t+' '+n);const dup=key?S.accounts.find(a=>a.group==='cust'&&a.plot===p.code&&unitKey(a.name)===key):null;
+  const ui=(p.units||[]).findIndex(u=>unitKey(String(u.no||'').replace('شقة','شقه'))===key||(String(u.no||'').match(/\d+/)||[''])[0]===n&&((u.type||'شقة').replace('شقة','شقه')===t));
+  const ia=r2($('sp_ia').value)||(k?r2((v-dp)/k):0);
+  return {p,t,n,c,v,dp,k,ia,dr,uName,dup,ui,name:c+' - '+plotShort(p)+' '+uName}}
+function sellRefresh(){const x=sellPlan();const L=[];
+  L.push(x.dr?`حساب الإيراد المقدم: <b>${x.dr.code} - ${esc(x.dr.name)}</b>`:`هيتفتح حساب إيراد مقدم جديد: <b>${nextDefrevCode()} - ايراد مقدم ${esc(plotShort(x.p))}</b>`);
+  L.push(`اسم حساب العميل: <b>${esc(x.name)}</b>`);
+  if(x.v)L.push(`القيد: من حـ العميل إلى حـ ${x.dr?x.dr.code:nextDefrevCode()} بمبلغ <b>${fmt(x.v)}</b>`);
+  if(x.k)L.push(`الأقساط: ${x.dp?'مقدم '+fmt(x.dp)+' + ':''}${x.k} قسط × ${fmt(x.ia)} = ${fmt(x.dp+x.k*x.ia)}${Math.abs(x.dp+x.k*x.ia-x.v)>1?` <span class="neg">(مش مساوي لثمن الوحدة ${fmt(x.v)})</span>`:''}`);
+  L.push(x.ui>=0?`الوحدة في سجل الوحدات: ${esc(x.p.units[x.ui].no)} (${x.p.units[x.ui].status}) وهتتعلّم "مباعة"`:'الوحدة مش في سجل الوحدات، هتتضاف "مباعة"');
+  if(x.dup)L.push(`<span class="neg">⚠ فيه عميل مسجل بالفعل على نفس الوحدة: ${x.dup.code} - ${esc(x.dup.name)}</span>`);
+  if(x.ui>=0&&x.p.units[x.ui].status==='مباعة')L.push('<span class="neg">⚠ الوحدة دي متعلّمة مباعة في سجل الوحدات</span>');
+  $('sp_info').innerHTML=L.join('<br>')}
+function saveSale(){if(!can('edit'))return deny();const x=sellPlan();const cc=$('sp_cc').value.trim(),d=$('sp_d').value;
+  if(!x.c)return toast('اكتب اسم العميل');if(!x.n)return toast('اكتب رقم الوحدة');if(!(x.v>0))return toast('اكتب ثمن الوحدة');if(!d)return toast('اكتب التاريخ');
+  if(!/^\d+$/.test(cc)||acc(cc))return toast('كود العميل '+cc+' مستخدم أو غلط');
+  if(S.settings.lockDate&&d<=S.settings.lockDate)return toast('التاريخ قبل تاريخ الإقفال');
+  if(x.k&&!$('sp_id').value)return toast('اكتب تاريخ أول قسط');
+  if(x.dup&&!confirm('فيه عميل مسجل على نفس الوحدة ('+x.dup.name+'). تكمل؟'))return;
+  let dr=x.dr;if(!dr){dr={code:nextDefrevCode(),name:'ايراد مقدم '+plotShort(x.p),group:'defrev',plot:x.p.code,od:0,oc:0};S.accounts.push(dr);log(`إضافة حساب ${dr.code} - ${dr.name}`)}
+  const inst=[];if(x.dp)inst.push({label:'مقدم',amount:x.dp,due:d});
+  for(let k=0;k<x.k;k++)inst.push({label:'قسط '+(k+1),amount:x.ia,due:addMonths($('sp_id').value,k*(+$('sp_im').value||1))});
+  const a={code:cc,name:x.name,group:'cust',plot:x.p.code,od:0,oc:0,contract:x.v,buyer:x.c,unitNo:x.n,saleDate:d};if(inst.length)a.inst=inst;S.accounts.push(a);log(`إضافة حساب ${cc} - ${x.name}`);
+  const no=Math.max(0,...S.entries.map(e=>e.no))+1;
+  S.entries.push({no,date:d,desc:'اثبات ثمن ال'+x.uName+' - '+plotShort(x.p)+' - '+x.c,lines:[{acc:cc,dr:x.v,cr:0,note:''},{acc:dr.code,dr:0,cr:x.v,note:''}],approved:false,by:ME.u,at:now(),src:'sale'});
+  x.p.units=x.p.units||[];let u=x.ui>=0?x.p.units[x.ui]:null;
+  if(!u){u={floor:'',no:(x.t==='شقه'?'شقة':x.t)+' '+x.n,type:x.t==='شقه'?'شقة':x.t,area:'',ask:'',status:'مباعة',cust:cc,buyer:x.c};x.p.units.push(u)}else Object.assign(u,{status:'مباعة',cust:cc,buyer:x.c});u.price=x.v;
+  log(`بيع ${x.uName} في ${x.p.name} للعميل ${cc} - ${x.c} بمبلغ ${fmt(x.v)} (قيد ${no})`);const pr=$('sp_pr')&&$('sp_pr').checked;save();closeM();if(pr)printSaleForm(cc);go('ledger',{acc:cc});toast('تم: عميل '+cc+' وقيد '+no+'. حصّل المقدم من زرار تحصيل قسط')}
+
+function saleFormHTML(a){const p=S.plots.find(x=>x.code===a.plot)||{name:''};const nm=a.buyer||String(a.name).split(/\s+-\s+/)[0];
+  const k=unitKey(a.name);const uno=a.unitNo||(k?k.split(' ')[1]:'');const I=(a.inst||[]).slice().sort((x,y)=>String(x.due).localeCompare(String(y.due)));
+  const dpI=I.filter(x=>/مقدم|دفع/.test(x.label||''));const rest=I.filter(x=>!dpI.includes(x));const tot=+a.contract||0;const dp=dpI.reduce((q,x)=>q+(+x.amount||0),0);
+  const full=tot&&dp>=tot-1;const rem=r2(tot-dp);const amts=[...new Set(rest.map(x=>r2(x.amount)))];
+  const sd=a.saleDate||(S.entries.find(e=>e.src==='sale'&&e.lines.some(l=>l.acc===a.code))||{}).date||today();const [y,m,d]=sd.split('-');
+  const N=Math.max(8,rest.length);let rows='';for(let i=0;i<N;i++){const x=rest[i];rows+=`<tr><td>${i+1}</td><td>${x?x.due.split('-').reverse().join('/'):(!rest.length&&i===3?'لايوجد':'')}</td><td>${x?fmt(x.amount):(!rest.length&&i===3?'لايوجد':'')}</td></tr>`}
+  return `<html dir="rtl"><head><meta charset="utf-8"><title>بيان نموذج سداد - ${esc(nm)}</title><style>body{font-family:'Simplified Arabic',Tahoma,Arial;padding:30px 40px;font-size:16px;line-height:1.9}h1{text-align:center;font-size:22px;text-decoration:underline}table{width:70%;margin:6px auto;border-collapse:collapse}td,th{border:1px solid #333;padding:4px 8px;text-align:center}th{background:#eee}.sig{display:flex;justify-content:space-between;margin-top:50px;text-align:center}.sig div{width:30%}b{font-weight:bold}</style></head><body>
+  <h1>بيان نموذج سداد وحده سكنية</h1>
+  <div>شركة : <b>معمار لاشين للتطوير العقاري</b></div><div>الادارة : الشئون القانونيه</div><div>التاريخ : ${d} / ${m} / ${y}</div>
+  <p>تشهد ادارة الشئون القانونية بشركة لاشين للتطوير العقاري بانه تم التعاقد مع العميل / <b>${esc(nm)}</b>.<br>على شراء وحده سكنية رقم / <b>${esc(uno)}</b> بمشروع / <b>${esc(plotShort(p))}</b>.</p>
+  <div><b><u>تفاصيل التعاقد :</u></b></div>
+  <div>1 – اجمالى ثمن الوحده : <b>${fmt(tot)}</b></div><div>2- المقدم المدفوع : <b>${full?'الثمن كاملا':fmt(dp)}</b></div><div>3- المتبقي : <b>${rem>0?fmt(rem):'صفر'}</b></div>
+  <div>4- عدد الاقساط : <b>${rest.length||'صفر'}</b></div><div>5 – قيمة القسط الواحد : <b>${!rest.length?'صفر':amts.length===1?fmt(amts[0]):'حسب الجدول'}</b></div>
+  <div style="margin-top:8px"><b><u>جدول الاقساط :</u></b></div><table><tr><th>م</th><th>تاريخ استحقاق القسط</th><th>قيمة القسط</th></tr>${rows}</table>
+  <div><b><u>ملاحظات :</u></b></div><div>1 – يتم سداد الاقساط ف المواعيد المحدده اعلاه</div><div>2 – فى حالة التاخير تطبق الشروط الجزائية بناءا على التعاقد بنسبة .............%</div>
+  <div class="sig"><div>مسئول المبيعات<br>....................</div><div>مدير الشئون القانونية<br>.............................</div><div>رئيس مجلس الادارة<br>........................</div></div></body></html>`}
+function printSaleForm(c){const a=acc(c);if(!a)return;const w=window.open('','_blank');if(!w)return toast('المتصفح منع فتح نافذة الطباعة');w.document.write(saleFormHTML(a));w.document.close();w.focus();setTimeout(()=>w.print(),400);log(`طباعة بيان نموذج سداد للعميل ${c}`);save(false)}
 function exportUnits(){const r=[['القطعة','الدور','الوحدة','النوع','المساحة','السعر المطلوب','الحالة','حساب العميل','العميل','ملاحظات']];
   S.plots.forEach(p=>(p.units||[]).forEach(u=>r.push([p.name,u.floor||'',u.no||'',u.type||'',u.area||'',u.ask||'',u.status,u.cust||'',u.cust?accName(u.cust):'',u.buyer||''])));wbOut([['الوحدات',r]],'الوحدات-'+today()+'.xlsx')}
 async function importUnits(f){if(!f)return;if(!can('admin'))return deny();
