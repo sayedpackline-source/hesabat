@@ -299,7 +299,7 @@ async function setDek(raw){DEKRAW=raw;DEK=await crypto.subtle.importKey('raw',ra
 function normU(u){return String(u||'').trim().toLowerCase()}
 function can(p){return !!(ME&&ROLES[ME.role]&&ROLES[ME.role].p.includes(p))}
 function deny(){toast('غير مسموح لك بالعملية دي (صلاحية '+(ME?ROLES[ME.role].n:'')+')');return false}
-function persist(){if(!DEK)return;saveQ=saveQ.then(async()=>{const js=JSON.stringify(S);STORE.data=await aenc(DEK,TE.encode(js));localStorage.setItem(SKEY,JSON.stringify(STORE));if(CS){CS.pend={js,keys:JSON.stringify(STORE.keys)};CS.dirty=true;localStorage.setItem(CDIRTY,JSON.stringify({u:CS.u,base:CS.ver}));await cloudPush()}}).catch(e=>{console.error(e);toast('⚠ خطأ في الحفظ: '+e.message)})}
+function persist(){if(!DEK)return;saveQ=saveQ.then(async()=>{const js=JSON.stringify(S);STORE.data=await aenc(DEK,TE.encode(js));localStorage.setItem(SKEY,JSON.stringify(STORE));if(CS&&!cloudRO()){CS.pend={js,keys:JSON.stringify(STORE.keys)};CS.dirty=true;localStorage.setItem(CDIRTY,JSON.stringify({u:CS.u,base:CS.ver}));await cloudPush()}}).catch(e=>{console.error(e);toast('⚠ خطأ في الحفظ: '+e.message)})}
 function legacyData(){for(const k of LEGACY){try{const d=JSON.parse(localStorage.getItem(k));if(d&&d.accounts&&d.entries)return d}catch(e){}}return null}
 function pwOk(p){return p&&p.length>=8}
 
@@ -383,6 +383,7 @@ async function cloudPush(n){if(!CS||!CS.dirty)return;cloudBadge('sync');let r;
   if(r.err==='conflict'){if((n||0)<3&&await cloudMerge())return cloudPush((n||0)+1);conflictBackup(STORE);CS.dirty=false;localStorage.removeItem(CDIRTY);
     toast('⚠ '+(r.updated_by||'مستخدم تاني')+' عدّل البيانات في نفس اللحظة. آخر تعديل ليك اتحفظ في ملف نسخة احتياطية، واتحمّلت آخر نسخة. راجع وكرر تعديلك لو لازم.',12000);await cloudPull();return}
   if(r.err==='off'){toast('حسابك اتوقف');setTimeout(()=>location.reload(),2000);return}
+  if(r.err==='readonly'||r.err==='keys'){CS.dirty=false;localStorage.removeItem(CDIRTY);if(r.err==='keys')conflictBackup(STORE);toast(r.err==='readonly'?'صلاحيتك عرض فقط: التعديل ده ماتحفظش على السحابة':'السيرفر رفض تعديل مفاتيح المستخدمين (للمدير بس). اتحفظ ملف نسخة احتياطية واتحمّلت نسخة السحابة',10000);await cloudPull();return}
   cloudBadge('err',r.err==='denied'?'كلمة السر اتغيرت من جهاز تاني. اخرج وادخل تاني':r.err)}
 async function cloudPull(){let r;try{r=await rpc('vault_get',{p_u:CS.u,p_tok:CS.tok})}catch(e){cloudBadge('off');return false}
   if(!r.ok){cloudBadge('err',r.err);return false}
@@ -470,7 +471,8 @@ function lockLogin(msg){
    ${msg?`<div class="alert bad" style="margin-top:12px">${esc(msg)}</div>`:''}
    <label>اسم المستخدم<input id="lu" autocomplete="username" autofocus></label>
    <label>كلمة السر<input id="lp" type="password" autocomplete="current-password"></label>
-   <button class="b" id="lbtn" onclick="doLogin()">دخول</button></div>`;
+   <button class="b" id="lbtn" onclick="doLogin()">دخول</button>
+   <div style="margin-top:10px;text-align:center"><button class="lnk" onclick="lockRecover()">نسيت كلمة السر؟ استخدم مفتاح الاسترداد</button></div></div>`;
   $('lp').onkeydown=e=>{if(e.key==='Enter')doLogin()};$('lu').onkeydown=e=>{if(e.key==='Enter')$('lp').focus()};setTimeout(()=>$('lu').focus(),50);
 }
 async function doLogin(){
@@ -486,6 +488,62 @@ async function doLogin(){
   const usr=(S.users||[]).find(x=>x.u===u);if(!usr||usr.off){DEK=null;S=null;return fail('المستخدم ده موقوف أو غير موجود')}
   FAILS=0;ME=usr;migrate();if(CS&&S.cloudInv&&S.cloudInv[u])delete S.cloudInv[u];log('تسجيل دخول'+(CS?(CS.offline?' (بدون نت)':' (سحابة)'):''));save(false);enter();cloudBadge(CS&&CS.offline?'off':'ok');
 }
+/*patch26-recovery*/
+// ---------- recovery key (مفتاح الاسترداد) ----------
+// مفتاح عشوائي يطبعه المدير ويحفظه. بيتخزن جواه نسخة من مفتاح البيانات (زي أي مستخدم اسمه recovery)،
+// وعلى السحابة عضو recovery بصلاحية مدير. بيُستخدم بس من شاشة "نسيت كلمة السر" لتعيين كلمة سر جديدة.
+const RKU='recovery';
+function cloudRO(){return !!(ME&&ME.role==='viewer')}
+function normRK(k){return String(k||'').toUpperCase().replace(/[^A-Z2-9]/g,'')}
+function newRK(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',b=crypto.getRandomValues(new Uint8Array(25));let s='';for(let i=0;i<25;i++){s+=A[b[i]&31];if(i%5===4&&i<24)s+='-'}return s}
+function hasRK(){return !!(STORE&&STORE.keys&&STORE.keys.some(k=>k.u===RKU))}
+function RecoveryCard(){return `<div class="card"><h2>🔑 مفتاح الاسترداد</h2>
+  <div class="alert ${hasRK()?'ok':'warn'}">${hasRK()?'فيه مفتاح استرداد متسجّل. لو نسيت كلمة السر تقدر تدخل بيه من شاشة الدخول ← "نسيت كلمة السر؟".':'مفيش مفتاح استرداد. لو كل كلمات السر ضاعت البيانات المشفّرة مش هتتفتح تاني أبداً. اعمل مفتاح واطبعه واحفظه في مكان آمن.'}</div>
+  <div class="row"><button class="b" onclick="makeRK()">${hasRK()?'إنشاء مفتاح جديد (القديم يبطل)':'إنشاء مفتاح استرداد'}</button>${hasRK()?'<button class="b sec" onclick="dropRK()">إلغاء مفتاح الاسترداد</button>':''}</div></div>`}
+async function makeRK(){if(!can('admin'))return deny();
+  if(!confirm(hasRK()?'هيتعمل مفتاح جديد والقديم هيبطل. موافق؟':'هيتعمل مفتاح استرداد ويظهر مرة واحدة بس علشان تطبعه. موافق؟'))return;
+  const k=newRK(),n=normRK(k);
+  if(!await cloudMember(RKU,n,'admin',false))return;
+  const w=await wrapFor(RKU,n),i=STORE.keys.findIndex(x=>x.u===RKU);if(i<0)STORE.keys.push(w);else STORE.keys[i]=w;
+  log('إنشاء مفتاح استرداد جديد');save();await saveQ;render();
+  $('modal').innerHTML=`<div class="modal"><div class="box" style="max-width:560px"><h2>🔑 مفتاح الاسترداد</h2>
+   <p>اطبع المفتاح ده أو اكتبه واحفظه في مكان آمن (خزنة / ظرف مقفول). <b>مش هيظهر تاني.</b> أي حد معاه المفتاح يقدر يدخل كمدير.</p>
+   <div dir="ltr" style="font:700 24px/1.6 monospace;text-align:center;padding:14px;border:2px dashed #999;border-radius:10px;letter-spacing:1px">${k}</div>
+   <p class="hint">${esc(S.settings.company||'')} · ${now()}</p>
+   <div class="row noprint"><button class="b" onclick="window.print()">طباعة</button><button class="b sec" onclick="closeM()">خلاص حفظته</button></div></div></div>`}
+async function dropRK(){if(!can('admin'))return deny();if(!confirm('إلغاء مفتاح الاسترداد؟'))return;
+  if(CS){try{const r=await rpc('member_del',{p_u:CS.u,p_tok:CS.tok,p_target:RKU});if(!r.ok)return toast('السحابة رفضت: '+r.err)}catch(e){return toast('العملية دي محتاجة نت')}}
+  STORE.keys=STORE.keys.filter(k=>k.u!==RKU);log('إلغاء مفتاح الاسترداد');save();render()}
+function lockRecover(msg){
+  $('lock').innerHTML=`<div class="box"><h2>الدخول بمفتاح الاسترداد</h2><div class="hint">اكتب مفتاح الاسترداد المطبوع، واختار المستخدم اللي عايز تعيّن له كلمة سر جديدة.</div>
+   ${msg?`<div class="alert bad" style="margin-top:12px">${esc(msg)}</div>`:''}
+   <label>مفتاح الاسترداد<input id="rk" dir="ltr" autocomplete="off" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"></label>
+   <label>اسم المستخدم<input id="ru" autocomplete="username"></label>
+   <label>كلمة السر الجديدة<input id="rp" type="password" autocomplete="new-password"></label>
+   <label>تأكيد كلمة السر<input id="rp2" type="password" autocomplete="new-password"></label>
+   <button class="b" id="rbtn" onclick="doRecover()">تعيين كلمة السر</button>
+   <div style="margin-top:10px;text-align:center"><button class="lnk" onclick="lockLogin()">رجوع لتسجيل الدخول</button></div></div>`}
+async function doRecover(){
+  if(Date.now()<WAIT)return lockRecover('محاولات كتير غلط. استنى شوية.');
+  const k=normRK($('rk').value),u=normU($('ru').value),p=$('rp').value,p2=$('rp2').value;
+  if(k.length<20)return lockRecover('المفتاح ناقص');if(!pwOk(p))return lockRecover('كلمة السر لازم تكون 8 حروف أو أرقام على الأقل');if(p!==p2)return lockRecover('كلمة السر والتأكيد مش متطابقين');
+  $('rbtn').disabled=true;$('rbtn').textContent='جاري التحقق...';
+  const bad=m=>{FAILS++;if(FAILS>=5){WAIT=Date.now()+30000;FAILS=0}lockRecover(m||'مفتاح الاسترداد غلط')};
+  CS=null;
+  if(cloudCfg()){const tok=await cloudTok(RKU,k);let r=null;
+    try{r=await rpc('vault_get',{p_u:RKU,p_tok:tok})}catch(e){if(!(STORE&&STORE.keys))return lockRecover('مش قادر أوصل للسحابة. اتأكد من النت.')}
+    if(r){if(r.err==='locked')return lockRecover('محاولات كتير غلط. استنى 5 دقايق.');if(!r.ok)return bad();applyRemote(r);CS={u:RKU,tok,ver:r.version,dirty:false}}}
+  if(!STORE||!STORE.keys)return lockRecover('مفيش بيانات على الجهاز ده');
+  const e=STORE.keys.find(x=>x.u===RKU);if(!e)return bad('مفيش مفتاح استرداد متسجّل');
+  let raw;try{raw=await unwrapWith(e,k)}catch(x){CS=null;return bad()}
+  await setDek(raw);try{S=JSON.parse(TD.decode(await adec(DEK,STORE.data)))}catch(x){DEK=null;CS=null;return lockRecover('تعذّر فتح البيانات')}
+  const usr=(S.users||[]).find(x=>x.u===u);if(!usr){DEK=null;S=null;CS=null;return lockRecover('المستخدم ده مش موجود')}
+  ME=usr;
+  if(CS&&!await cloudMember(u,p,usr.role,usr.off)){DEK=null;S=null;CS=null;return lockRecover('السحابة رفضت تغيير كلمة السر')}
+  const w=await wrapFor(u,p),i=STORE.keys.findIndex(x=>x.u===u);if(i<0)STORE.keys.push(w);else STORE.keys[i]=w;
+  log('تعيين كلمة سر جديدة للمستخدم '+u+' باستخدام مفتاح الاسترداد');persist();await saveQ;
+  ME=null;S=null;DEK=null;DEKRAW=null;CS=null;FAILS=0;
+  lockLogin();setTimeout(()=>{$('lu').value=u;toast('تم ✓ ادخل بكلمة السر الجديدة',6000)},60)}
 function lockSetup(msg){
   const L=legacyData();
   $('lock').innerHTML=`<div class="box"><h2>إعداد البرنامج لأول مرة</h2>
@@ -560,6 +618,11 @@ function migrate(){
   if(!S.fixes.includes('units-grid-2026-12-14')){const ch=[];const p2=S.plots.find(p=>p.code==='202');if(p2&&p2.units){const u=p2.units.find(u=>unitKey(String(u.no||'').replace('شقة','شقه'))==='شقه 14');if(u&&u.status!=='مباعة'){const a=S.accounts.find(a=>a.group==='cust'&&a.plot==='202'&&unitKey(a.name)==='شقه 14');u.status='مباعة';if(a){u.cust=a.code;u.buyer=''}ch.push('قطعة 115 شقة 14 بقت مباعة'+(a?' ومربوطة بالعميل '+a.code:''))}}
     const p4=S.plots.find(p=>p.code==='204');if(p4&&p4.status!=='مباعة'){p4.status='مباعة';ch.push('قطعة 657 حالتها بقت مباعة (اتباعت كاملة)')}
     S.fixes.push('units-grid-2026-12-14');if(ch.length)log('مطابقة الوحدات مع بيان الشقق المتاحة 14-12: '+ch.join('، '))}
+  if(!S.fixes.includes('units-avail-2026-12-14')){const G={"202":[["بدروم","بدروم","بدروم"],["الارضي","شقة 3","شقة"],["الارضي","شقة 4","شقة"]],"203":[["روف","روف 1","روف"],["روف","روف 2","روف"],["الارضي","شقة 1","شقة"],["الارضي","شقة 2","شقة"],["الارضي","شقة 3","شقة"],["الاول علوى","شقة 4","شقة"],["الاول علوى","شقة 5","شقة"],["الاول علوى","شقة 6","شقة"],["الثاني علوى","شقة 8","شقة"],["الثالث علوى","شقة 10","شقة"],["الثالث علوى","شقة 12","شقة"]],"205":[["روف","روف 1","غرف سطح"],["الارضي","شقة 1","شقة"],["الثالث علوى","شقة 13","شقة"]],"209":[["روف","روف 1","روف"],["روف","روف 2","روف"],["روف","روف 3","روف"],["الارضي","شقة 1","شقة"],["الارضي","شقة 2","شقة"],["الارضي","شقة 3","شقة"],["الثالث علوى","شقة 10","شقة"],["الثالث علوى","شقة 11","شقة"],["الثالث علوى","شقة 13","شقة"],["الثالث علوى","شقة 14","شقة"],["الثالث علوى","شقة 15","شقة"],["الثالث علوى","شقة 16","شقة"]],"212":[["روف","روف 1","غرف سطح"],["روف","روف 2","غرف سطح"],["الارضي","شقة 1","شقة"],["الارضي","شقة 2","شقة"],["الارضي","شقة 3","شقة"],["الاول علوى","شقة 4","شقة"],["الاول علوى","شقة 5","شقة"],["الاول علوى","شقة 6","شقة"],["الثاني علوى","شقة 8","شقة"],["الثالث علوى","شقة 10","شقة"],["الثالث علوى","شقة 11","شقة"],["الثالث علوى","شقة 12","شقة"],["الثالث علوى","شقة 13","شقة"],["الثالث علوى","شقة 14","شقة"]]};const ch=[];const K=n=>unitKey(String(n||'').replace('شقة','شقه'))||String(n||'').trim()||'#';
+    for(const [c,L] of Object.entries(G)){const p=S.plots.find(x=>x.code===c);if(!p)continue;p.units=p.units||[];const have=new Set(p.units.map(u=>K(u.no)));let n=0;
+      for(const [floor,no,type] of L){if(have.has(K(no)))continue;p.units.push({floor,no,type,area:'',ask:'',status:'متاحة',cust:'',buyer:''});n++}if(n)ch.push(p.name+': +'+n+' متاحة')}
+    const r3=(S.plots.find(x=>x.code==='205')||{}).units;if(r3)r3.forEach(u=>{if(K(u.no)===K('روف 3'))u.type='غرف سطح'});
+    S.fixes.push('units-avail-2026-12-14');if(ch.length)log('إضافة الوحدات المتاحة للبيع حسب بيان الإدارة 14-12: '+ch.join(' · '))}
   if(!S.fixes.includes('item-typo-2026-12-14')){let n=0,t=0;const re=/^سغر ال[أا]صل$/;
     (S.costs||[]).forEach(c=>{if(re.test(String(c.item||'').trim())){c.item='سعر الاصل';n++;t+=+c.amt||0}});
     S.entries.forEach(e=>e.lines.forEach(l=>{if(l.item&&re.test(String(l.item).trim())){l.item='سعر الاصل';n++}}));
@@ -1615,7 +1678,7 @@ async function importUnits(f){if(!f)return;if(!can('admin'))return deny();
     const codes=Object.keys(res);if(!codes.length)throw 'مفيش قطع اتعرفت';
     const sum=codes.map(c=>`${accName(c)}: ${res[c].filter(u=>u.status==='متاحة').length} متاحة من ${res[c].length}`).join('\n');
     if(!confirm('هيتم تحديث سجل الوحدات:\n'+sum+(msgs.length?'\n\nملاحظات:\n'+msgs.join('\n'):'')+'\n\nموافق؟'))return;
-    codes.forEach(c=>{S.plots.find(p=>p.code===c).units=res[c]});log(`استيراد سجل الوحدات من ${f.name} (${codes.length} قطع)`);save();toast('تم تحديث سجل الوحدات');go('avail')}
+    codes.forEach(c=>{S.plots.find(p=>p.code===c).units=res[c]});log(`استيراد سجل الوحدات من ${f.name} (${codes.length} قطع)`);S.fixes=S.fixes.filter(x=>x!=='units-grid-2026-12-14'&&x!=='units-counts-2026-12-14');if(!S.fixes.includes('units-avail-2026-12-14'))S.fixes.push('units-avail-2026-12-14');migrate();save();toast('تم تحديث سجل الوحدات');go('avail')}
   catch(e){toast('خطأ في الاستيراد: '+e)}}
 
 // ---------- project costs ----------
@@ -1775,6 +1838,7 @@ function Settings(){
      <button class="b" onclick="saveCo()">حفظ</button></div>
      <p class="hint">بعد إقفال الفترة، مفيش إضافة أو تعديل أو حذف لأي قيد بتاريخ قبل أو يساوي تاريخ الإقفال.</p></div>`;
   }
+  if(A)h+=RecoveryCard();
   h+=CloudCard();
   h+=`<div class="card"><h2>النسخ الاحتياطي</h2>
    <div class="alert warn">${CS?'البيانات محفوظة مشفّرة على السحابة، ونسخة منها على الجهاز ده.':'البيانات محفوظة مشفّرة داخل المتصفح على الجهاز ده.'} احفظ نسخة احتياطية يومياً على فلاشة أو جوجل درايف. النسخة نفسها مشفّرة ومحتاجة اسم مستخدم وكلمة سر علشان تتفتح.</div>
@@ -1796,7 +1860,7 @@ async function changePw(){const o=$('op').value,n=$('np').value,n2=$('np2').valu
   if(CS){const nt=await cloudTok(ME.u,n);if(!await cloudMember(ME.u,n))return;CS.tok=nt}
   STORE.keys[i]=await wrapFor(ME.u,n);log('تغيير كلمة السر');save();toast('تم تغيير كلمة السر')}
 async function addUser(){if(!can('admin'))return deny();const u=normU($('nu').value),n=$('nn').value.trim(),r=$('nr').value,p=$('npw').value;
-  if(!/^[a-z0-9_.؀-ۿ-]{3,30}$/.test(u))return toast('اسم المستخدم من 3 لـ 30 حرف من غير مسافات');if(S.users.some(x=>x.u===u))return toast('اسم المستخدم موجود');if(!pwOk(p))return toast('كلمة السر 8 حروف على الأقل');
+  if(!/^[a-z0-9_.؀-ۿ-]{3,30}$/.test(u))return toast('اسم المستخدم من 3 لـ 30 حرف من غير مسافات');if(S.users.some(x=>x.u===u))return toast('اسم المستخدم موجود');if(u===RKU)return toast('الاسم ده محجوز للنظام');if(!pwOk(p))return toast('كلمة السر 8 حروف على الأقل');
   if(!await cloudMember(u,p,r,false))return;
   S.users.push({u,name:n||u,role:r});STORE.keys.push(await wrapFor(u,p));log(`إضافة مستخدم ${u} بصلاحية ${ROLES[r].n}`);save();toast('تم إضافة المستخدم');render()}
 async function setRole(u,r){if(!can('admin'))return deny();if(!await cloudMember(u,null,r))return render();const x=S.users.find(y=>y.u===u);const o=x.role;x.role=r;log(`تغيير صلاحية ${u} من ${ROLES[o].n} إلى ${ROLES[r].n}`);save();render()}
