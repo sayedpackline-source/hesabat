@@ -797,10 +797,10 @@ function hdr(){
   if(STORE&&STORE.company!==S.settings.company)STORE.company=S.settings.company;
   const lb=S.settings.lastBackup;$('bkInfo').textContent=lb?('آخر نسخة احتياطية: '+lb):'لم يتم حفظ نسخة احتياطية بعد';
   const n=alerts().filter(a=>a.lvl==='bad').length;
-  {const vis=PAGES.filter(([k])=>isLegal()?(k==='legal'||k==='settings'):isHR()?(k==='pay'||k==='settings'):(!isEng()||k==='certs'||k==='settings')).map(x=>x[0]);let h='';for(const [g,ks] of NAV_GROUPS){const kk=ks.filter(k=>vis.includes(k));if(!kk.length)continue;h+=`<div class="grp">${g}</div>`;for(const k of kk){const t=PAGES.find(x=>x[0]===k)[1];h+=`<button class="${page===k?'on':''}" onclick="go('${k}')">${navIco(k)}<span>${t}</span>${k==='alerts'&&n?`<span class="badge">${n}</span>`:''}${k==='legal'&&ctPend().length?`<span class="badge" title="عقود مستنية تتسجل في الحسابات">${ctPend().length}</span>`:''}</button>`}}$('nav').innerHTML=h;}
+  {const vis=PAGES.filter(([k])=>isLegal()?(k==='legal'||k==='avail'||k==='settings'):isHR()?(k==='pay'||k==='settings'):(!isEng()||k==='certs'||k==='settings')).map(x=>x[0]);let h='';for(const [g,ks] of NAV_GROUPS){const kk=ks.filter(k=>vis.includes(k));if(!kk.length)continue;h+=`<div class="grp">${g}</div>`;for(const k of kk){const t=PAGES.find(x=>x[0]===k)[1];h+=`<button class="${page===k?'on':''}" onclick="go('${k}')">${navIco(k)}<span>${t}</span>${k==='alerts'&&n?`<span class="badge">${n}</span>`:''}${k==='legal'&&ctPend().length?`<span class="badge" title="عقود مستنية تتسجل في الحسابات">${ctPend().length}</span>`:''}</button>`}}$('nav').innerHTML=h;}
 }
 function go(p,params){page=p;P=params||{};hdr();render();window.scrollTo(0,0)}
-function render(){if(isEng()&&page!=='certs'&&page!=='settings')page='certs';if(isHR()&&page!=='pay'&&page!=='settings')page='pay';if(isLegal()&&page!=='legal'&&page!=='settings')page='legal';({dash:Dash,journal:Journal,treasury:Treasury,ledger:Ledger,tb:TB,fin:FinStatements,plots:Plots,plot:PlotView,inst:Inst,ctr:Contractors,store:Store,pay:Pay,legal:Legal,certs:Certs,avail:Avail,coa:COA,alerts:Alerts,settings:Settings})[page]()}
+function render(){if(isEng()&&page!=='certs'&&page!=='settings')page='certs';if(isHR()&&page!=='pay'&&page!=='settings')page='pay';if(isLegal()&&page!=='legal'&&page!=='settings'&&page!=='avail')page=page==='plot'?'avail':'legal';({dash:Dash,journal:Journal,treasury:Treasury,ledger:Ledger,tb:TB,fin:FinStatements,plots:Plots,plot:PlotView,inst:Inst,ctr:Contractors,store:Store,pay:Pay,legal:Legal,certs:Certs,avail:Avail,coa:COA,alerts:Alerts,settings:Settings})[page]()}
 function ph(t){return `<div class="printhead"><h2>${esc(S.settings.company)}</h2><h3>${t}</h3></div>`}
 
 // ===== المرتبات وشئون العاملين (payroll-2026-12-17) =====
@@ -1438,7 +1438,7 @@ function delInst(c,i){if(!can('edit'))return deny();if(!confirm('حذف القس
 // ---------- units inventory ----------
 function unitKey(n){n=String(n||'').replace(/ة/g,'ه');const m=n.match(/(شقه|روف)\s*(?:رقم\s*)?(\d+)/);return m?(m[1]+' '+m[2]):''}
 function Avail(){
-  const f=Object.assign({plot:'',st:'متاحة'},P);
+  const f=Object.assign({plot:'',st:'متاحة',view:'one'},P);
   const rows=[];S.plots.forEach(p=>(p.units||[]).forEach((u,i)=>{if((!f.plot||p.code===f.plot)&&(f.st==='all'||u.status===f.st||(f.st==='open'&&u.status!=='مباعة')))rows.push({p,u,i})}));
   const sumBy={};S.plots.forEach(p=>{const U=p.units||[];if(U.length)sumBy[p.code]={p,av:U.filter(u=>u.status==='متاحة').length,res:U.filter(u=>u.status==='محجوزة').length,sold:U.filter(u=>u.status==='مباعة').length,tot:U.length,ask:U.filter(u=>u.status!=='مباعة').reduce((q,u)=>q+(+u.ask||0),0)}});
   const S_=Object.values(sumBy);
@@ -1446,10 +1446,10 @@ function Avail(){
   if(!S_.length) h+=`<div class="card"><div class="alert warn">لسه مفيش سجل وحدات. ${can('admin')?'استورد شيت "المتاح للبيع":':'اطلب من مدير النظام يستورد شيت المتاح للبيع.'}</div></div>`;
   h+=`<div class="card noprint"><div class="row">${S_.length?`<label>القطعة<select id="vp"><option value="">الكل</option>${S_.map(x=>`<option value="${x.p.code}" ${x.p.code===f.plot?'selected':''}>${esc(x.p.name)}</option>`).join('')}</select></label>
     <label>الحالة<select id="vs">${[['متاحة','المتاح فقط'],['محجوزة','المحجوز'],['open','المتاح + المحجوز'],['مباعة','المباع'],['all','الكل']].map(([k,t])=>`<option value="${k}" ${k===f.st?'selected':''}>${t}</option>`).join('')}</select></label>
-    <button class="b" onclick="go('avail',{plot:$('vp').value,st:$('vs').value})">عرض</button>${can('edit')?`<button class="b" onclick="sellDlg($('vp').value||'')">🏠 بيع وحدة جديدة</button>`:''}<button class="b sec" onclick="window.print()">طباعة</button><button class="b sec" onclick="exportUnits()">تصدير إكسيل</button>`:''}
+    <button class="b" onclick="go('avail',{plot:$('vp').value,st:$('vs').value,view:'${f.view}'})">عرض</button>${can('edit')?`<button class="b" onclick="sellDlg($('vp').value||'')">🏠 بيع وحدة جديدة</button>`:''}<button class="b sec" onclick="window.print()">طباعة</button><button class="b sec" onclick="exportUnits()">تصدير إكسيل</button>`:''}
     ${can('admin')?`<label class="b sec" style="display:inline-block;cursor:pointer">استيراد شيت المتاح للبيع<input type="file" accept=".xlsx,.xls" style="display:none" onchange="importUnits(this.files[0])"></label>`:''}</div></div>`;
   h+=availViz(S_,f);
-  if(S_.length){h+=`<div class="card">${ph('الوحدات المتاحة للبيع')}<h2>ملخص القطع</h2><table><tr><th>القطعة</th><th>متاحة</th><th>محجوزة</th><th>مباعة</th><th>الإجمالي</th><th class="n">قيمة المتاح (مطلوب)</th></tr>${S_.map(x=>`<tr class="click" onclick="go('plot',{code:'${x.p.code}'})"><td>${esc(x.p.name)}</td><td><b>${x.av}</b></td><td>${x.res}</td><td>${x.sold}</td><td>${x.tot}</td><td class="n">${fmt(x.ask,1)}</td></tr>`).join('')}</table></div>
+  if(S_.length&&f.view!=='one'){h+=`<div class="card">${ph('الوحدات المتاحة للبيع')}<h2>ملخص القطع</h2><table><tr><th>القطعة</th><th>متاحة</th><th>محجوزة</th><th>مباعة</th><th>الإجمالي</th><th class="n">قيمة المتاح (مطلوب)</th></tr>${S_.map(x=>`<tr class="click" onclick="go('plot',{code:'${x.p.code}'})"><td>${esc(x.p.name)}</td><td><b>${x.av}</b></td><td>${x.res}</td><td>${x.sold}</td><td>${x.tot}</td><td class="n">${fmt(x.ask,1)}</td></tr>`).join('')}</table></div>
    <div class="card"><h2>الوحدات (${rows.length})</h2><div class="tw"><table><tr><th>القطعة</th><th>الدور</th><th>الوحدة</th><th>النوع</th><th>المساحة</th><th class="n">السعر المطلوب</th><th>الحالة</th><th>العميل / ملاحظات</th></tr>
    ${rows.map(({p,u,i})=>`<tr class="click" onclick="unitDlg('${p.code}',${i})"><td>${esc(p.name)}</td><td>${esc(u.floor||'')}</td><td>${esc(u.no||'')}</td><td>${esc(u.type||'')}</td><td>${u.area||''}</td><td class="n">${fmt(u.ask,1)}</td><td><span class="pill ${u.status==='مباعة'?'ok':u.status==='محجوزة'?'warn':'gray'}">${u.status}</span></td><td>${esc(u.cust?accName(u.cust):(u.buyer||''))}</td></tr>`).join('')}</table></div></div>`}
   $('main').innerHTML=h;
@@ -1481,6 +1481,34 @@ const AV_CSS=`<style>.avz{--av:#15803d;--rs:#e0a100;--sd:#c3cad6}
 .avz .gnd{align-self:stretch;height:26px;background:#cfd6df;border-top:4px solid #9aa4b2}
 .avz .base{background:#b9c1cc;border:2px solid #8a94a6;border-top:0;width:100%;box-sizing:border-box;padding:8px 10px 12px}.avz .base .flr{border:0;padding:0}.avz .base .win{height:40px;flex-basis:160px}
 .avz .bunder{width:660px;max-width:calc(100% - 20px);margin-bottom:16px}
+/*patch34-availone*/
+.avz .vt{display:flex;gap:8px;margin-bottom:12px}.avz .mini{display:none}
+.avz.one .kpis{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.avz.one .kpi{padding:8px 12px}.avz.one .kpi .v{font-size:20px}
+.avz.one .bld{flex-direction:column;align-items:center;gap:10px}
+.avz.one .bcard{flex:none;width:100%;max-width:860px;min-width:0;padding:8px 0 0;border-radius:10px}
+.avz.one .twr,.avz.one .bunder{width:auto;max-width:none;align-self:stretch;margin:0 8px}
+.avz.one .bunder{margin-bottom:0}
+.avz.one .sign{font-size:15px;padding:3px 12px;box-shadow:0 2px 0 #c49a3c}.avz.one .scnt{font-size:12px;margin:4px 0 6px}
+.avz.one .rfb{padding:0 6px}.avz.one .bd{padding:2px 4px 0;border-width:1.5px}.avz.one .parapet{height:5px}
+.avz.one .flr{padding:4px 0 6px;gap:2px;border-bottom-width:2px}.avz.one .flr .fn{display:none}
+.avz.one .wins{gap:4px;row-gap:7px}
+.avz.one .win{flex:1 1 0;min-width:14px;max-width:40px;height:24px;font-size:10px;border-width:1.5px;border-radius:2px 2px 0 0}
+.avz.one .win::after{bottom:-4px;left:-2px;right:-2px;height:3px}
+.avz.one .rfb .win{height:20px;max-width:46px;border-radius:6px 6px 0 0}
+.avz.one .door{padding-top:3px}.avz.one .door div{width:22px;height:28px;border-radius:11px 11px 0 0}
+.avz.one .gnd{height:10px;border-top-width:3px}.avz.one .base{padding:3px 4px 5px}.avz.one .base .win{height:18px;max-width:80px}
+.avz.one .mini{display:block;align-self:stretch;margin:6px 10px 8px}.avz.one .mini .bar{display:flex;gap:2px;height:10px}.avz.one .mini .bar div{border-radius:2px}.avz.one .mini .mt{font-size:11px;color:var(--muted);text-align:center;margin-top:2px}
+@media print{.avz.one .bld{overflow:visible}.avz.one .card{margin:0}}
+@media(max-width:760px){.avz.one .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.avz.one .bcard{min-width:130px}}
+/*patch35-availlong*/
+.avz .krow{display:none}.avz.one .krow{display:table;border-collapse:collapse;font-size:12px;background:#fff}.avz.one .krow td{border:1px solid #6b7280;padding:4px 6px;text-align:center;white-space:nowrap}.avz.one .krow b{display:block;font-size:15px}.avz.one .krow .kp{background:#fff;font-weight:700}.avz.one .krow .ka{background:#93c47d}.avz.one .krow .ks{background:#c9a08c}.avz.one .krow .kr{background:#f3d27a}.avz.one .krow .kt{background:#d1d5db}
+.avz.one .bcard{display:grid;grid-template-columns:1fr 260px;grid-template-rows:auto auto 1fr auto auto;column-gap:22px;padding:8px 16px 0;align-items:center;box-sizing:border-box}
+.avz.one .bcard>.sign{grid-column:1;grid-row:1;justify-self:center}.avz.one .bcard>.scnt{grid-column:1;grid-row:2;text-align:center}
+.avz.one .bcard>.krow{grid-column:1;grid-row:3;align-self:center;margin:0;width:100%}.avz.one .bcard>.mini{grid-column:1;grid-row:5;margin:4px 0 8px}
+.avz.one .bcard>.twr{grid-column:2;grid-row:1/4;align-self:end;margin:0;width:260px}.avz.one .bcard>.gnd{grid-column:2;grid-row:4;margin:0 -16px 0 -22px;height:6px}.avz.one .bcard>.bunder{grid-column:2;grid-row:5;margin:0 0 8px}
+.avz.one .bcard .flr{padding:2px 0 4px}.avz.one .bcard .win{height:17px;font-size:9.5px}.avz.one .bcard .rfb .win{height:15px}.avz.one .bcard .door div{width:16px;height:18px}.avz.one .bcard .base .win{height:14px}.avz.one .bcard .base{padding:2px 4px 3px}
+@media print{@page{size:A4 portrait;margin:6mm}.avz button.win{display:flex!important}.avz.one .bcard .win{height:11px;font-size:8px}.avz.one .bcard{grid-template-rows:auto auto auto auto auto!important;row-gap:0;padding-top:4px}.avz.one .bcard .door{display:none}.avz.one .kpi .t{font-size:11px}.avz.one .kpi .v{font-size:14px!important}.avz.one .kpi{padding:3px 8px!important}.avz.one .card{padding:6px 8px!important}.avz.one .bld{gap:5px!important}.avz.one .bcard .rfb .win{height:11px}.avz.one .bcard .flr{padding:1px 0 2px!important}.avz.one .bcard .base .win{height:10px}.avz.one .sign{font-size:13px;padding:2px 10px}.avz.one .scnt{margin:2px 0 3px}.avz.one .krow td{padding:2px 5px}.avz.one .krow b{font-size:13px}.avz.one .bcard>.mini{margin:2px 0 4px}.avz.one .card h2{margin:0 0 4px}.avz.one .hint,.avz.one .lg{display:none}}
+@media(max-width:600px){.avz.one .bcard{grid-template-columns:1fr}.avz.one .bcard>*{grid-column:1!important;grid-row:auto!important}.avz.one .bcard>.twr{width:auto;align-self:stretch}.avz.one .bcard>.gnd{margin:0 -16px}.avz.one .krow{font-size:11px}}
 @media(max-width:760px){.avz .g2{grid-template-columns:1fr}.avz .sb .nm{width:80px}.avz .sign{font-size:20px;padding:5px 20px}.avz .flr .fn{width:40px;font-size:11px}.avz .wins{gap:8px}.avz .win{height:48px;font-size:13px;flex-basis:46px;min-width:34px}.avz .rfb .win{flex-basis:58px;height:42px}.avz .bd{padding:4px 4px 0}.avz .door div{width:44px;height:56px}}
 @media print{.avz *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>`;
 function floorRank(f){f=String(f||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه');if(/روف|سطح/.test(f))return 100;if(/بدروم/.test(f))return -1;if(/ارض/.test(f))return 0;
@@ -1489,13 +1517,13 @@ function floorShort(f){return String(f||'').replace(/الدور/g,'').replace(/\
 function unitShort(u){const s=String(u.no||'');const n=(s.match(/\d+/)||[''])[0];if(/روف/.test(s))return 'روف '+n;if(/بدروم/.test(s))return 'بدروم'+(n?' '+n:'');if(/محل/.test(s))return 'محل '+n;return n||s}
 function availViz(S_,f){
   const L=f.plot?S_.filter(x=>x.p.code===f.plot):S_;const T={av:0,res:0,sold:0,tot:0,ask:0};L.forEach(x=>{for(const k in T)T[k]+=x[k]});
-  let h=AV_CSS+`<div class="avz"><div class="kpis"><div class="kpi"><div class="t">وحدات متاحة</div><div class="v" style="color:var(--av)">${T.av}</div></div><div class="kpi"><div class="t">محجوزة</div><div class="v" style="color:#a15c00">${T.res}</div></div><div class="kpi"><div class="t">مباعة</div><div class="v">${T.sold}</div></div><div class="kpi"><div class="t">نسبة البيع</div><div class="v">${T.tot?Math.round(T.sold/T.tot*100):0}%</div></div><div class="kpi"><div class="t">قيمة المتاح بالسعر المطلوب</div><div class="v">${fmt(T.ask)}</div></div></div>`;
+  let h=AV_CSS+`<div class="avz${f.view==='one'?' one':''}"><div class="vt noprint"><button class="b ${f.view==='one'?'':'sec'}" onclick="go('avail',Object.assign({},P,{view:'one'}))">📊 صفحة واحدة</button><button class="b ${f.view==='one'?'sec':''}" onclick="go('avail',Object.assign({},P,{view:'full'}))">🏢 العرض التفصيلي</button></div>${f.view==='one'?ph('الوحدات المتاحة للبيع'):''}<div class="kpis"><div class="kpi"><div class="t">وحدات متاحة</div><div class="v" style="color:var(--av)">${T.av}</div></div><div class="kpi"><div class="t">محجوزة</div><div class="v" style="color:#a15c00">${T.res}</div></div><div class="kpi"><div class="t">مباعة</div><div class="v">${T.sold}</div></div><div class="kpi"><div class="t">نسبة البيع</div><div class="v">${T.tot?Math.round(T.sold/T.tot*100):0}%</div></div><div class="kpi"><div class="t">قيمة المتاح بالسعر المطلوب</div><div class="v">${fmt(T.ask)}</div></div></div>`;
   if(!T.tot)return h+'</div>';
   const lg=`<div class="lg"><span><i style="background:var(--av)"></i>متاحة</span><span><i style="background:var(--rs)"></i>محجوزة</span><span><i style="background:var(--sd)"></i>مباعة</span></div>`;
   const R=70,C=2*Math.PI*R;let off=0;const seg=(v,col,nm)=>{if(!v)return '';const l=v/T.tot*C;const s=`<circle r="${R}" cx="90" cy="90" fill="none" stroke="${col}" stroke-width="26" stroke-dasharray="${Math.max(l-(v<T.tot?2:0),0)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 90 90)"><title>${nm}: ${v} (${Math.round(v/T.tot*100)}%)</title></circle>`;off+=l;return s};
   const donut=`<svg width="180" height="180" viewBox="0 0 180 180">${seg(T.av,'var(--av)','متاحة')}${seg(T.res,'var(--rs)','محجوزة')}${seg(T.sold,'var(--sd)','مباعة')}<text x="90" y="88" text-anchor="middle" font-size="30" font-weight="800" fill="#16213a">${T.av}</text><text x="90" y="112" text-anchor="middle" font-size="13" fill="#667085">وحدة متاحة من ${T.tot}</text></svg>`;
-  const bars=L.map(x=>`<div class="sb" onclick="go('avail',{plot:'${x.p.code}',st:'${f.st}'})" title="${esc(x.p.name)}: ${x.av} متاحة، ${x.res} محجوزة، ${x.sold} مباعة"><div class="nm">${esc(plotShort(x.p))}</div><div class="bar">${[['av','av'],['res','rs'],['sold','sd']].map(([k,c])=>x[k]?`<div style="flex:${x[k]};background:var(--${c});${c==='sd'?'color:#475467':''}">${x[k]}</div>`:'').join('')}</div><div class="t">${x.tot} وحدة</div></div>`).join('');
-  h+=`<div class="g2"><div class="card donut"><h2>حالة الوحدات${f.plot?' - '+esc(plotShort(L[0].p)):''}</h2>${donut}${lg}</div><div class="card"><h2>المتاح والمباع في كل قطعة</h2>${lg}${bars}<div class="hint noprint">اضغط على أي قطعة تعرض وحداتها بس</div></div></div>`;
+  const bars=L.map(x=>`<div class="sb" onclick="go('avail',{plot:'${x.p.code}',st:'${f.st}',view:'${f.view}'})" title="${esc(x.p.name)}: ${x.av} متاحة، ${x.res} محجوزة، ${x.sold} مباعة"><div class="nm">${esc(plotShort(x.p))}</div><div class="bar">${[['av','av'],['res','rs'],['sold','sd']].map(([k,c])=>x[k]?`<div style="flex:${x[k]};background:var(--${c});${c==='sd'?'color:#475467':''}">${x[k]}</div>`:'').join('')}</div><div class="t">${x.tot} وحدة</div></div>`).join('');
+  if(f.view!=='one')h+=`<div class="g2"><div class="card donut"><h2>حالة الوحدات${f.plot?' - '+esc(plotShort(L[0].p)):''}</h2>${donut}${lg}</div><div class="card"><h2>المتاح والمباع في كل قطعة</h2>${lg}${bars}<div class="hint noprint">اضغط على أي قطعة تعرض وحداتها بس</div></div></div>`;
   const cls={'متاحة':'a','محجوزة':'r','مباعة':'s'};
   const num=u=>+((String(u.no||'').match(/\d+/)||[0])[0]);
   const bld=L.map(x=>{const U=(x.p.units||[]).map((u,i)=>({u,i}));const fls=[...new Set(U.map(o=>o.u.floor||'—'))].sort((a,b)=>floorRank(b)-floorRank(a));
@@ -1504,8 +1532,8 @@ function availViz(S_,f){
     const roof=fls.filter(f=>floorRank(f)===100),mid=fls.filter(f=>floorRank(f)>=0&&floorRank(f)<100),base=fls.filter(f=>floorRank(f)<0);
     return `<div class="bcard"><div class="sign" onclick="go('plot',{code:'${x.p.code}'})">${esc(plotShort(x.p))}</div><div class="scnt"><b>${x.av}</b> متاحة من ${x.tot}${x.res?` · <span style="color:#a15c00">${x.res} محجوزة</span>`:''}</div>
       <div class="twr">${roof.length?`<div class="rfb"><div class="bd">${roof.map(row).join('')}</div></div>`:''}<div class="parapet"></div><div class="bd">${mid.map(row).join('')}<div class="door"><div></div></div></div></div>
-      <div class="gnd"></div>${base.length?`<div class="bunder"><div class="base">${base.map(row).join('')}</div></div>`:''}</div>`}).join('');
-  h+=`<div class="card"><h2>مخطط العمارات</h2>${lg}<div class="hint noprint" style="margin-bottom:10px">اضغط على أي شباك تفتح بيانات الوحدة، أو على اسم القطعة تفتح صفحتها</div><div class="bld">${bld}</div></div></div>`;
+      <div class="gnd"></div>${base.length?`<div class="bunder"><div class="base">${base.map(row).join('')}</div></div>`:''}<div class="mini"><div class="bar">${[['av','av'],['res','rs'],['sold','sd']].map(([k,c])=>x[k]?`<div style="flex:${x[k]};background:var(--${c})"></div>`:'').join('')}</div><div class="mt">${x.tot?Math.round(x.sold/x.tot*100):0}% مباع</div></div><table class="krow"><tr><td class="kp">قطعة رقم <b>${esc(String(plotShort(x.p)).replace(/^قطع[ةه]\s*/,''))}</b></td><td class="ka">متاحة<b>${x.av}</b></td><td class="ks">تم البيع<b>${x.sold}</b></td><td class="kr">محجوزة<b>${x.res}</b></td><td class="kt">الإجمالي<b>${x.tot}</b></td></tr></table></div>`}).join('');
+  h+=`<div class="card"><h2>${f.view==='one'?'المتاح للبيع في كل عمارة':'مخطط العمارات'}</h2>${lg}<div class="hint noprint" style="margin-bottom:10px">اضغط على أي شباك تفتح بيانات الوحدة، أو على اسم القطعة تفتح صفحتها</div><div class="bld">${bld}</div></div></div>`;
   return h}
 
 // ---------- sell a new unit (one screen) ----------
@@ -1739,7 +1767,7 @@ function LegalK(){const L=ctKs().slice().sort((a,b)=>b.id-a.id);const ed=legEdit
   for(const k of L){const p=S.plots.find(x=>x.code===k.plot)||{name:''};
     h+=`<tr><td>${k.id}</td><td>${ctD(k.date)}</td><td>${esc(k.buyer)}</td><td>${esc(plotShort(p))}</td><td>${esc(k.t+' '+k.n)}</td><td class="n">${fmt(k.v)}</td>
      <td>${k.st==='sold'?`<span style="color:#15803d">✓ اتسجل بيع (عميل ${esc(k.cust)})</span>`:k.st==='sent'?'<span style="color:#1d4ed8">📤 اتبعت للحسابات</span>':'<span style="color:#b45309">مسودة</span>'}</td>
-     <td class="noprint"><button class="b sec" onclick="ctKDlg(${k.id})">${k.st!=='draft'||!ed?'عرض وطباعة':'تعديل وطباعة'}</button></td></tr>`}
+     <td class="noprint" style="white-space:nowrap"><button class="b sec" onclick="ctKDlg(${k.id})">${k.st!=='draft'||!ed?'عرض':'تعديل'}</button> <button class="b" title="${esc((ctTpls().find(x=>x.id===ckTpl(k))||{}).name||'')}" onclick="ckPrint(${k.id},ckTpl(ctKs().find(x=>x.id===${k.id})))">🖨 طباعة العقد</button> <button class="b sec" onclick="ckCard(${k.id})">🖨 كارت العميل</button></td></tr>`}
   return h+'</table></div>'}
 let CK_I=[];
 function ctKDlg(id){const k=id?ctKs().find(x=>x.id===id):null;const ro=!legEdit()||(k&&k.st!=='draft');const K=(k&&k.kyc)||{};const T=ctTpls();
@@ -1759,8 +1787,8 @@ function ctKDlg(id){const k=id?ctKs().find(x=>x.id===id):null;const ro=!legEdit(
    <div class="row" style="flex-wrap:wrap;gap:8px">${inp('ck_v','إجمالي ثمن الوحدة',k&&k.v,{c:'num',ty:'number'})}${inp('ck_d','تاريخ التعاقد',k?k.date:today(),{ty:'date'})}${inp('ky_ctNo','رقم العقد',K.ctNo,{ph:k?String(k.id):'تلقائي',w:100})}</div>
    <div id="ck_tab" style="margin-top:6px"></div>
    ${ro?'':`<details style="margin-top:6px"><summary class="hint" style="cursor:pointer">مساعد: املأ الأقساط تلقائي</summary><div class="row" style="margin-top:6px"><label>المقدم<input id="ck_dp" class="num" type="number"></label><label>عدد الأقساط<input id="ck_in" type="number" style="width:70px"></label><label>أول قسط<input id="ck_id" type="date"></label><label>كل (شهر)<input id="ck_im" type="number" value="1" style="width:60px"></label><button class="b sec" onclick="ckAuto()">املأ</button></div></details>`}
-   <hr><div class="row">${ro?'':`<button class="b" onclick="ckSave(${k?k.id:0})">💾 حفظ العقد</button><button class="b" style="background:#1d4ed8" onclick="ckSave(${k?k.id:0},1)">📤 حفظ وإرسال للحسابات</button>`}${k&&k.st==='sent'&&legEdit()?`<button class="b sec" onclick="ckRecall(${k.id})">↩ استرجاع للتعديل</button>`:''}
-    <label>صيغة العقد<select id="ct_t">${T.map(x=>`<option value="${esc(x.id)}" ${k&&k.tpl===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+   <hr><div class="row">${ro?'':`<button class="b" onclick="ckSave(${k?k.id:0})">💾 حفظ العقد</button><button class="b sec" onclick="ckSave(${k?k.id:0},0,1)">💾🖨 حفظ وطباعة</button><button class="b" style="background:#1d4ed8" onclick="ckSave(${k?k.id:0},1)">📤 حفظ وإرسال للحسابات</button>`}${k&&k.st==='sent'&&legEdit()?`<button class="b sec" onclick="ckRecall(${k.id})">↩ استرجاع للتعديل</button>`:''}
+    <label>صيغة العقد<select id="ct_t" onchange="this.dataset.t=1">${T.map(x=>`<option value="${esc(x.id)}" ${k&&(k.tpl||ckTpl(k))===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
     ${k?`<button class="b sec" onclick="ckPrint(${k.id})">🖨 طباعة العقد</button><button class="b sec" onclick="ckCard(${k.id})">🖨 كارت العميل</button>`:''}
     <span style="flex:1"></span>${k&&!ro?`<button class="b sec" style="color:#b91c1c" onclick="ckDel(${k.id})">حذف</button>`:''}<button class="b sec" onclick="closeM()">إغلاق</button></div>
    ${k?'':'<div class="hint">احفظ العقد الأول وبعدين اطبعه.</div>'}</div></div>`;
@@ -1776,7 +1804,7 @@ function ckTot(){const t=r2(CK_I.reduce((q,x)=>q+(+x.amount||0),0));const v=r2((
 function ckAdd(){const l=CK_I[CK_I.length-1];const n=CK_I.filter(x=>!/مقدم/.test(x.label||'')).length+1;CK_I.push({label:'قسط '+n,due:l&&l.due?addMonths(l.due,1):'',amount:l&&!/مقدم/.test(l.label||'')?l.amount:''});ckDraw()}
 function ckAuto(){const v=r2($('ck_v').value),dp=r2($('ck_dp').value)||0,n=+$('ck_in').value||0,f=$('ck_id').value,m=+$('ck_im').value||1;if(n&&!f)return toast('اكتب تاريخ أول قسط');
   const ia=n?r2((v-dp)/n):0;CK_I=[];if(dp)CK_I.push({label:'مقدم',due:$('ck_d').value||today(),amount:dp});for(let i=0;i<n;i++)CK_I.push({label:'قسط '+(i+1),due:addMonths(f,i*m),amount:i===n-1?r2(v-dp-ia*(n-1)):ia});if(!CK_I.length)CK_I=[{label:'مقدم',due:today(),amount:''}];ckDraw()}
-function ckSave(id,send){if(!legEdit())return deny();let k=id?ctKs().find(x=>x.id===id):null;if(k&&k.st!=='draft')return toast(k.st==='sold'?'العقد اتسجل بيع خلاص':'العقد اتبعت للحسابات. استرجعه الأول');
+function ckSave(id,send,pr){if(!legEdit())return deny();let k=id?ctKs().find(x=>x.id===id):null;if(k&&k.st!=='draft')return toast(k.st==='sold'?'العقد اتسجل بيع خلاص':'العقد اتبعت للحسابات. استرجعه الأول');
   const buyer=$('ck_c').value.trim(),v=r2($('ck_v').value),n=$('ck_n').value.trim(),d=$('ck_d').value;
   if(!buyer)return toast('اكتب اسم العميل');if(!n)return toast('اكتب رقم الوحدة');if(!(v>0))return toast('اكتب ثمن الوحدة');if(!d)return toast('اكتب تاريخ التعاقد');
   for(const [j,q] of CK_I.entries()){if(+q.amount&&!q.due)return toast('اكتب تاريخ القسط رقم '+(j+1))}
@@ -1786,10 +1814,11 @@ function ckSave(id,send){if(!legEdit())return deny();let k=id?ctKs().find(x=>x.i
   const plot=$('ck_p').value,t=$('ck_t').value;const dup=ctKs().find(x=>x!==k&&x.st!=='sold'&&x.plot===plot&&x.t===t&&String(x.n)===n);if(dup&&!confirm('فيه عقد تاني ('+dup.id+' - '+dup.buyer+') على نفس الوحدة. تكمل؟'))return;
   const K={};for(const f of ['nid','sex','nat','addr','phone','job','floor','area','dir','rooms','ctNo']){const x=$('ky_'+f).value.trim();if(x)K[f]=x}
   if(!k){k={id:Math.max(0,...ctKs().map(x=>x.id))+1,st:'draft',at:now(),by:ME.u};ctKs().push(k)}
-  Object.assign(k,{buyer,plot,t,n,v,date:d,inst,kyc:K,tpl:$('ct_t').value,ed:now(),edBy:ME.u});
-  log(`${id?'تعديل':'إضافة'} عقد (شئون قانونية) رقم ${k.id}: ${buyer} - ${t} ${n} - ${fmt(v)}`);if(send){if(!confirm('تبعت العقد رقم '+k.id+' للحسابات؟ مش هتقدر تعدّله غير لو استرجعته قبل ما المحاسب يسجّله.')){save(false);return ctKDlg(k.id)}Object.assign(k,{st:'sent',sentAt:now(),sentBy:ME.u});log(`إرسال عقد رقم ${k.id} للحسابات`)}save(false);toast(send?'العقد رقم '+k.id+' اتبعت للحسابات':'اتحفظ العقد رقم '+k.id);hdr();ctKDlg(k.id);if(page==='legal')Legal()}
+  Object.assign(k,{buyer,plot,t,n,v,date:d,inst,kyc:K,tpl:$('ct_t').dataset.t||(k&&k.tpl)?$('ct_t').value:'',ed:now(),edBy:ME.u});
+  log(`${id?'تعديل':'إضافة'} عقد (شئون قانونية) رقم ${k.id}: ${buyer} - ${t} ${n} - ${fmt(v)}`);if(send){if(!confirm('تبعت العقد رقم '+k.id+' للحسابات؟ مش هتقدر تعدّله غير لو استرجعته قبل ما المحاسب يسجّله.')){save(false);return ctKDlg(k.id)}Object.assign(k,{st:'sent',sentAt:now(),sentBy:ME.u});log(`إرسال عقد رقم ${k.id} للحسابات`)}save(false);toast(send?'العقد رقم '+k.id+' اتبعت للحسابات':'اتحفظ العقد رقم '+k.id);if(!k.tpl){k.tpl=ckTpl(k);save(false)}hdr();ctKDlg(k.id);if(pr)ckPrint(k.id,k.tpl);if(page==='legal')Legal()}
 function ckDel(id){if(!legEdit())return deny();const k=ctKs().find(x=>x.id===id);if(!k||k.st!=='draft')return;if(!confirm('تحذف العقد رقم '+id+' ('+k.buyer+')؟'))return;S.ctK=ctKs().filter(x=>x!==k);log('حذف عقد (شئون قانونية) رقم '+id+' - '+k.buyer);save(false);closeM();if(page==='legal')Legal()}
-function ckPrint(id){const k=ctKs().find(x=>x.id===id);if(!k)return;const a=k.st==='sold'&&acc(k.cust)?acc(k.cust):ctAsAcc(k);const tid=$('ct_t').value;const T=ctTpls().find(x=>x.id===tid)||ctTpls()[0];
+/*patch34*/function ckTpl(k){const T=ctTpls();if(k.tpl&&T.some(x=>x.id===k.tpl))return k.tpl;const r=ctCtx(ctAsAcc(k)).rest.length;const w=T.find(x=>x.id===(r?'pre':'final'));return (w||T[0]).id}
+function ckPrint(id,tid){const k=ctKs().find(x=>x.id===id);if(!k)return;const a=k.st==='sold'&&acc(k.cust)?acc(k.cust):ctAsAcc(k);tid=tid||($('ct_t')&&$('ct_t').value)||ckTpl(k);const T=ctTpls().find(x=>x.id===tid)||ctTpls()[0];
   const w=window.open('','_blank');if(!w)return toast('المتصفح منع فتح نافذة الطباعة');w.document.write(ctDoc(T.name+' - '+k.buyer,ctFill(ctClean(T.body),a)));w.document.close();w.focus();setTimeout(()=>w.print(),400);log(`طباعة عقد "${T.name}" رقم ${id}`);save(false)}
 function ckCard(id){const k=ctKs().find(x=>x.id===id);if(!k)return;const a=k.st==='sold'&&acc(k.cust)?acc(k.cust):ctAsAcc(k);const w=window.open('','_blank');if(!w)return toast('المتصفح منع فتح نافذة الطباعة');w.document.write(saleFormHTML(a));w.document.close();w.focus();setTimeout(()=>w.print(),400);log(`طباعة كارت العميل للعقد ${id}`);save(false)}
 function ckRecall(id){if(!legEdit())return deny();const k=ctKs().find(x=>x.id===id);if(!k||k.st!=='sent')return;if(!confirm('تسترجع العقد رقم '+id+' من الحسابات للتعديل؟'))return;k.st='draft';delete k.sentAt;delete k.sentBy;log(`استرجاع عقد رقم ${id} من الحسابات للتعديل`);save(false);hdr();ctKDlg(id);if(page==='legal')Legal()}
